@@ -57,3 +57,24 @@ jobs:
             dist/Halcyon-*.dmg
             dist/Halcyon-*.dmg.sha256
           generate_release_notes: true
+          body: |
+            ## 安装说明
+
+            - **系统要求**：macOS 14（Sonoma）及更高版本，Universal 通用安装包同时支持 Apple Silicon（`arm64`）与 Intel（`x86_64`）Mac。
+            - **安装方式**：下载 `Halcyon-${{ steps.version.outputs.app_version }}-universal.dmg`，双击打开后将 `Halcyon.app` 拖入 `Applications`（应用程序）文件夹。
+
+            ## 首次打开授权说明（macOS Gatekeeper）
+
+            由于本开源项目使用免费 Ad-hoc 签名、未接入付费 Apple Developer 公证，从浏览器下载首次打开时，系统可能会提示“无法验证开发者”或“无法验证应用是否包含可能危害 Mac 安全或泄露隐私的恶意软件”。可任选以下方式放行（仅首次需要）：
+
+            1. **系统设置放行（推荐）**：弹窗出现时先点击 **完成**（不要点“移到废纸篓”），随后打开 **系统设置** -> **隐私与安全性**，滑到底部安全性区域点击 **仍要打开**，输入密码或触控 ID 确认即可打开。
+            2. **终端命令清除下载隔离标记**：将 `Halcyon.app` 拖入「应用程序」后，在终端执行：
+               ```bash
+               xattr -dr com.apple.quarantine /Applications/Halcyon.app
+               ```
+
+            ## 校验安装包完整性
+
+            ```bash
+            shasum -a 256 -c Halcyon-${{ steps.version.outputs.app_version }}-universal.dmg.sha256
+            ```
