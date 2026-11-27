@@ -1,0 +1,59 @@
+name: Release macOS DMG
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            RAW_TAG="${{ github.ref_name }}"
+            VERSION="${RAW_TAG#v}"
+          else
+            VERSION="${{ github.event.inputs.version }}"
+          fi
+          echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Run Core Automated Test Suite
+        run: swift run S3CoreTestsRunner
+
+      - name: Build Universal macOS App & DMG
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          UNIVERSAL: "1"
+        run: |
+          chmod +x scripts/build-app.sh scripts/build-dmg.sh
+          ./scripts/build-dmg.sh
+
+      - name: Verify DMG Integrity
+        run: |
+          hdiutil verify dist/Halcyon-*.dmg
+          ls -lh dist/Halcyon-*.dmg dist/Halcyon-*.dmg.sha256
+
+      - name: Upload GitHub Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Halcyon-*.dmg
+            dist/Halcyon-*.dmg.sha256
+          generate_release_notes: true
