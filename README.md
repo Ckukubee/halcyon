@@ -1,6 +1,35 @@
-# Halcyon - 原生 macOS S3 对象存储客户端
+<div align="center">
 
-轻量级原生 macOS S3 / MinIO / Ceph RGW / SeaweedFS 客户端工具（SwiftUI + AppKit + CryptoKit），支持 **Apple Silicon（M 系列）与 Intel（`x86_64`）通用架构**，提供连接文件夹分组管理、双主题切换（浅色精密白灰 / 深色石墨蓝调）、多会话标签页浏览、跨会话复制粘贴、服务端重命名/移动、在线预览与编辑、临时分享链接、大文件分片上传以及全局并发传输队列。
+# Halcyon
+
+轻量级原生 macOS S3 对象存储客户端（SwiftUI + AppKit + CryptoKit）
+
+**简体中文** | [English](README_EN.md)
+
+[![Platform](https://img.shields.io/badge/macOS-14%2B-007AFF?style=flat-square&logo=apple)](https://github.com/Ckukubee/halcyon/releases)
+[![Architecture](https://img.shields.io/badge/Arch-arm64%20%2B%20x86__64-4B5563?style=flat-square)](https://github.com/Ckukubee/halcyon/releases)
+[![License](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Ckukubee/halcyon?style=flat-square&color=3B6CE7)](https://github.com/Ckukubee/halcyon/releases)
+
+<br />
+
+<img src="assets/halcyon-cover.png" alt="Halcyon macOS 原生 S3 对象存储客户端" width="100%" />
+
+</div>
+
+<br />
+
+**Halcyon** 是一款专为 macOS 打造的轻量级原生 S3 / MinIO / Ceph RGW / SeaweedFS 客户端，原生支持 **Apple Silicon（M 系列）与 Intel（`x86_64`）通用架构**，提供连接文件夹分组管理、双主题切换（石板浅色 / 石墨暗色）、多会话标签页浏览、跨会话复制粘贴、服务端重命名/移动、在线预览与编辑、临时分享链接、大文件分片上传以及全局并发传输队列。
+
+## 特性预览
+
+<p align="center">
+  <img src="assets/halcyon-clouds.png" alt="全生态公有云与自建 S3 兼容矩阵" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/halcyon-features.png" alt="Halcyon 双主题与核心生产力特性" width="100%" />
+</p>
 
 ## 系统要求
 
@@ -17,6 +46,10 @@
      ```bash
      xattr -dr com.apple.quarantine /Applications/Halcyon.app
      ```
+
+<p align="center">
+  <img src="assets/halcyon-quickstart.png" alt="Halcyon 下载安装与首次放行步骤" width="100%" />
+</p>
 
 ## 核心特性
 
