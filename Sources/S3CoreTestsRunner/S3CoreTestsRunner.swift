@@ -877,7 +877,7 @@ struct S3CoreTestsRunner {
         try assert(summary == ["dept@0", "eng@1", "backend@2", "api.yaml@3", "frontend@2", "hr@1"], "Unexpected tree flattened rows: \(summary)")
 
         // 2. Rename nested file in-place (dept/eng/backend/api.yaml -> dept/eng/backend/server.yaml)
-        let apiItem = try await MainActor.run {
+        let apiItem = await MainActor.run {
             session.item(forKey: "dept/eng/backend/api.yaml")!
         }
         try await session.renameItem(apiItem, to: "server.yaml")
