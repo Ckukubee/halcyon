@@ -92,7 +92,7 @@ open dist/Halcyon.app
 # 如仅需快速编译本机单架构用于本地调试：
 UNIVERSAL=0 ./scripts/build-app.sh
 
-# 3. 一键构建并打包可分发的 Universal DMG 安装包（输出至 dist/Halcyon-1.0.0-universal.dmg 及 .sha256）
+# 3. 一键构建并打包可分发的 Universal DMG 安装包（输出至 dist/Halcyon-1.0.1-universal.dmg 及 .sha256）
 ./scripts/build-dmg.sh
 ```
 

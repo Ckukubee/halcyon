@@ -914,9 +914,13 @@ public final class BrowserSession: ObservableObject, Identifiable {
 
         let service = makeService()
         var keysToDelete: Set<String> = []
+        var deletedFolderKeys: Set<String> = []
+        var candidateParentPrefixes: Set<String> = []
 
         for item in items {
+            candidateParentPrefixes.insert(Self.parentPrefix(of: item.key))
             if item.isFolder {
+                deletedFolderKeys.insert(item.key)
                 let nested = try await service.listAllObjectKeysRecursively(bucket: targetBucket, prefix: item.key)
                 for nestedItem in nested {
                     keysToDelete.insert(nestedItem.key)
@@ -938,6 +942,13 @@ public final class BrowserSession: ObservableObject, Identifiable {
             throw error
         }
 
+        await preserveParentDirectoriesIfEmpty(
+            candidateParentPrefixes,
+            excludingDeletedFolders: deletedFolderKeys,
+            bucket: targetBucket,
+            service: service
+        )
+
         guard epoch == sessionEpoch && currentBucket == targetBucket else { return }
         if let inspected = inspectedItem, keysToDelete.contains(inspected.key) {
             clearInspector()
@@ -956,6 +967,32 @@ public final class BrowserSession: ObservableObject, Identifiable {
 
         await loadCurrentDirectory(reset: true)
         await refreshOpenSubdirectories()
+    }
+
+    private func preserveParentDirectoriesIfEmpty(
+        _ candidatePrefixes: Set<String>,
+        excludingDeletedFolders deletedFolderKeys: Set<String>,
+        bucket: String,
+        service: S3Service
+    ) async {
+        let prefixes = candidatePrefixes
+            .filter { prefix in
+                !prefix.isEmpty &&
+                !deletedFolderKeys.contains(where: { prefix.hasPrefix($0) })
+            }
+            .sorted { $0.count > $1.count }
+
+        for prefix in prefixes {
+            do {
+                let exists = try await service.hasAnyObject(bucket: bucket, prefix: prefix)
+                if !exists {
+                    try await service.createFolder(bucket: bucket, folderKey: prefix)
+                }
+            } catch {
+                // Best-effort preservation: do not fail an already completed delete/move if
+                // creating a 0-byte folder marker is denied by narrow IAM permissions.
+            }
+        }
     }
 
     // MARK: - Conflict Detection, Rename, Move, Same-Connection Paste, Folder Stats & Inline Save
@@ -1160,10 +1197,13 @@ public final class BrowserSession: ObservableObject, Identifiable {
         }
 
         var keysToDelete: Set<String> = []
+        var movedFolderKeys: Set<String> = []
+        var candidateParentPrefixes: Set<String> = []
 
         for item in items {
             let itemParent = Self.parentPrefix(of: item.key)
             if itemParent == destPrefix { continue }
+            candidateParentPrefixes.insert(itemParent)
 
             if !item.isFolder {
                 let destKey = "\(destPrefix)\(item.name)"
@@ -1175,6 +1215,7 @@ public final class BrowserSession: ObservableObject, Identifiable {
                 )
                 keysToDelete.insert(item.key)
             } else {
+                movedFolderKeys.insert(item.key)
                 let targetFolderRoot = "\(destPrefix)\(item.name)/"
                 let nested = try await service.listAllObjectKeysRecursively(bucket: targetBucket, prefix: item.key)
                 var copiedChildKeys: [String] = []
@@ -1201,6 +1242,12 @@ public final class BrowserSession: ObservableObject, Identifiable {
 
         if !keysToDelete.isEmpty {
             try await service.deleteObjects(bucket: targetBucket, keys: Array(keysToDelete))
+            await preserveParentDirectoriesIfEmpty(
+                candidateParentPrefixes,
+                excludingDeletedFolders: movedFolderKeys,
+                bucket: targetBucket,
+                service: service
+            )
         }
         guard epoch == sessionEpoch && currentBucket == targetBucket else { return }
         if let inspected = inspectedItem, keysToDelete.contains(inspected.key) {

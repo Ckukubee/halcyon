@@ -69,6 +69,10 @@ struct S3CoreTestsRunner {
             try await testPublicCloudCompatibility()
         }
 
+        await runTest("16. Preserve Empty Parent Directory on Delete All Files & Move Out") {
+            try await testPreserveEmptyParentDirectoryOnDeleteAndMove()
+        }
+
         print("=== Summary: \(passed) passed, \(failed) failed ===")
         if failed > 0 {
             exit(1)
@@ -433,8 +437,10 @@ struct S3CoreTestsRunner {
         }
         try await session.deleteSelectedItems([bundleFolderItem])
 
-        let remaining = try await service.listAllObjectKeysRecursively(bucket: bucket, prefix: "work/")
-        try assert(remaining.isEmpty, "Expected all objects under work/ to be deleted, remaining: \(remaining.map(\.key))")
+        let remainingSubtree = try await service.listAllObjectKeysRecursively(bucket: bucket, prefix: "work/upload-bundle/")
+        try assert(remainingSubtree.isEmpty, "Expected all objects under work/upload-bundle/ to be deleted, remaining: \(remainingSubtree.map(\.key))")
+        let remainingWorkParent = try await service.listAllObjectKeysRecursively(bucket: bucket, prefix: "work/")
+        try assert(remainingWorkParent.map(\.key) == ["work/"], "Expected parent folder work/ marker to be preserved after deleting its only child folder, got: \(remainingWorkParent.map(\.key))")
     }
 
     // MARK: - Test 6: Office/PDF Quick Look Preview Caching & Threshold
@@ -1654,5 +1660,132 @@ struct S3CoreTestsRunner {
         let cosBuckets = try await cosService.listBuckets()
         try assert(cosBuckets.map(\.name) == ["media-12500001"], "Tencent COS ListBuckets failed via service.cos.myqcloud.com, got \(cosBuckets.map(\.name))")
         try assert(MockS3URLProtocol.sharedStore.recordedRequests.last?.url.hasPrefix("https://service.cos.myqcloud.com") == true, "Tencent COS ListBuckets must automatically route to service.cos.myqcloud.com")
+    }
+
+    // MARK: - Test 16: Preserve Empty Parent Directory on Delete All Files & Move Out
+
+    private static func testPreserveEmptyParentDirectoryOnDeleteAndMove() async throws {
+        MockS3URLProtocol.sharedStore.reset()
+        let host = "mock-preserve.local"
+        let bucket = "preserve-bucket"
+        MockS3URLProtocol.sharedStore.ensureBucket(host: host, bucket: bucket)
+
+        // Scenario A: Markerless folder `photos/` with two files
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "photos/a.jpg",
+            object: MockS3URLProtocol.StoredObject(data: Data("A".utf8), contentType: "image/jpeg", lastModified: Date(), etag: "ea", userMetadata: [:])
+        )
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "photos/b.jpg",
+            object: MockS3URLProtocol.StoredObject(data: Data("B".utf8), contentType: "image/jpeg", lastModified: Date(), etag: "eb", userMetadata: [:])
+        )
+        // Scenario B: Nested markerless folder `team/q4/`
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "team/q4/report.pdf",
+            object: MockS3URLProtocol.StoredObject(data: Data("R".utf8), contentType: "application/pdf", lastModified: Date(), etag: "er", userMetadata: [:])
+        )
+        // Scenario C: Folder slated for explicit folder deletion `obsolete/`
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "obsolete/",
+            object: MockS3URLProtocol.StoredObject(data: Data(), contentType: "application/x-directory", lastModified: Date(), etag: "eo0", userMetadata: [:])
+        )
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "obsolete/old.txt",
+            object: MockS3URLProtocol.StoredObject(data: Data("OLD".utf8), contentType: "text/plain", lastModified: Date(), etag: "eo1", userMetadata: [:])
+        )
+        // Scenario D: Mixed multi-selection of parent folder `mixed/` + child `mixed/inner.txt`
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "mixed/inner.txt",
+            object: MockS3URLProtocol.StoredObject(data: Data("M".utf8), contentType: "text/plain", lastModified: Date(), etag: "em1", userMetadata: [:])
+        )
+        // Scenario E: Markerless folder `src/` whose file is moved out to `dst/`
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: bucket,
+            key: "src/only.txt",
+            object: MockS3URLProtocol.StoredObject(data: Data("SRC".utf8), contentType: "text/plain", lastModified: Date(), etag: "es1", userMetadata: [:])
+        )
+
+        let profile = ConnectionProfile(
+            name: "Preserve Mock",
+            endpoint: "http://\(host)",
+            region: "us-east-1",
+            accessKey: "AK_P",
+            defaultBucket: bucket,
+            forcePathStyle: true
+        )
+        let config = makeMockSessionConfig()
+        let service = S3Service(connection: profile, secretKey: "SK_P", configurationOverride: config)
+        let session = await MainActor.run {
+            BrowserSession(connection: profile, secretKey: "SK_P", configurationOverride: config)
+        }
+        await MainActor.run {
+            session.currentBucket = bucket
+        }
+
+        // A1: Deleting one of two files must NOT create an extra `photos/` marker while `photos/b.jpg` remains
+        await session.navigateToPrefix("photos/")
+        try await session.deleteSelectedItems([
+            S3ObjectItem(key: "photos/a.jpg", name: "a.jpg", isFolder: false, size: 1)
+        ])
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "photos/") == nil, "Must not create marker while sibling file remains")
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "photos/b.jpg") != nil, "Remaining sibling b.jpg missing")
+
+        // A2: Deleting the last file inside `photos/` preserves `photos/` as an empty directory
+        try await session.deleteSelectedItems([
+            S3ObjectItem(key: "photos/b.jpg", name: "b.jpg", isFolder: false, size: 1)
+        ])
+        let photosMarker = MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "photos/")
+        try assert(photosMarker != nil && photosMarker?.data.isEmpty == true, "Expected 0-byte marker for emptied photos/ directory")
+        let rootAfterA = try await service.listObjectsV2(bucket: bucket, prefix: "")
+        try assert(rootAfterA.folders.contains(where: { $0.key == "photos/" }), "Emptied photos/ directory disappeared from root listing")
+
+        // B: Deleting the only file inside nested markerless `team/q4/` preserves `team/q4/` and keeps `team/` visible
+        await session.navigateToPrefix("team/q4/")
+        try await session.deleteSelectedItems([
+            S3ObjectItem(key: "team/q4/report.pdf", name: "report.pdf", isFolder: false, size: 1)
+        ])
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "team/q4/") != nil, "Expected nested parent folder marker team/q4/")
+        let rootAfterB = try await service.listObjectsV2(bucket: bucket, prefix: "")
+        let teamSubAfterB = try await service.listObjectsV2(bucket: bucket, prefix: "team/")
+        try assert(rootAfterB.folders.contains(where: { $0.key == "team/" }), "Top folder team/ disappeared after nested file deletion")
+        try assert(teamSubAfterB.folders.contains(where: { $0.key == "team/q4/" }), "Nested folder team/q4/ disappeared after deleting its last file")
+
+        // C: Explicitly deleting folder `obsolete/` from root removes the folder completely without recreating it
+        await session.navigateToPrefix("")
+        try await session.deleteSelectedItems([
+            S3ObjectItem(key: "obsolete/", name: "obsolete", isFolder: true, size: 0)
+        ])
+        let obsoleteAfterC = try await service.listAllObjectKeysRecursively(bucket: bucket, prefix: "obsolete/")
+        try assert(obsoleteAfterC.isEmpty, "Explicitly deleted folder obsolete/ must stay deleted, got \(obsoleteAfterC.map { $0.key })")
+
+        // D: Mixed selection of both `mixed/` folder and `mixed/inner.txt` child removes `mixed/` completely
+        try await session.deleteSelectedItems([
+            S3ObjectItem(key: "mixed/", name: "mixed", isFolder: true, size: 0),
+            S3ObjectItem(key: "mixed/inner.txt", name: "inner.txt", isFolder: false, size: 1)
+        ])
+        let mixedAfterD = try await service.listAllObjectKeysRecursively(bucket: bucket, prefix: "mixed/")
+        try assert(mixedAfterD.isEmpty, "Deleted folder mixed/ must not be recreated when child was also selected, got \(mixedAfterD.map { $0.key })")
+
+        // E: Moving the last file out of markerless `src/` into `dst/` preserves `src/` as an empty directory
+        await session.navigateToPrefix("src/")
+        try await session.moveItems([
+            S3ObjectItem(key: "src/only.txt", name: "only.txt", isFolder: false, size: 3)
+        ], toDestinationPrefix: "dst/")
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "dst/only.txt") != nil, "Moved file dst/only.txt missing")
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "src/only.txt") == nil, "Original src/only.txt still exists after move")
+        try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "src/") != nil, "Expected source parent src/ marker preserved after moving all files out")
     }
 }

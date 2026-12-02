@@ -142,6 +142,29 @@ public final class S3Service: @unchecked Sendable {
         return allItems
     }
 
+    /// Returns true if at least one object (including a 0-byte directory marker matching `prefix`)
+    /// exists under `prefix`. Uses `ListObjectsV2` with `max-keys=1` and empty `currentPrefix`
+    /// so no `HeadObject` / `s3:GetObject` permission is required.
+    public func hasAnyObject(bucket: String, prefix: String) async throws -> Bool {
+        var query: [(String, String)] = [
+            ("list-type", "2"),
+            ("max-keys", "1"),
+            ("encoding-type", "url")
+        ]
+        if !prefix.isEmpty {
+            query.append(("prefix", prefix))
+        }
+        let (data, response) = try await performDataRequest(
+            method: "GET",
+            bucket: bucket,
+            key: nil,
+            queryItems: query
+        )
+        try validateHTTPResponse(response, data: data)
+        let page = try S3XMLParser.parseListObjectsV2(data, currentPrefix: "")
+        return !page.files.isEmpty || !page.folders.isEmpty
+    }
+
     // MARK: - Folder Creation & Metadata & Preview
 
     public func createFolder(bucket: String, folderKey: String) async throws {
