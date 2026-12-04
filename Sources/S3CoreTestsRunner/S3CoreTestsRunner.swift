@@ -73,6 +73,10 @@ struct S3CoreTestsRunner {
             try await testPreserveEmptyParentDirectoryOnDeleteAndMove()
         }
 
+        await runTest("17. Manual Bucket Persistence Across Restart, Tab Close & ListBuckets Merge") {
+            try await testManualBucketPersistenceAcrossRestartAndReopen()
+        }
+
         print("=== Summary: \(passed) passed, \(failed) failed ===")
         if failed > 0 {
             exit(1)
@@ -1787,5 +1791,157 @@ struct S3CoreTestsRunner {
         try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "dst/only.txt") != nil, "Moved file dst/only.txt missing")
         try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "src/only.txt") == nil, "Original src/only.txt still exists after move")
         try assert(MockS3URLProtocol.sharedStore.getObject(host: host, bucket: bucket, key: "src/") != nil, "Expected source parent src/ marker preserved after moving all files out")
+    }
+
+    // MARK: - Test 17: Manual Bucket Persistence Across Restart, Tab Close & ListBuckets Merge
+
+    private static func testManualBucketPersistenceAcrossRestartAndReopen() async throws {
+        MockS3URLProtocol.sharedStore.reset()
+        let host = "mock-manual-buckets.local"
+        let hostNormal = "mock-normal-merge.local"
+        MockS3URLProtocol.sharedStore.ensureBucket(host: host, bucket: "manual-a")
+        MockS3URLProtocol.sharedStore.ensureBucket(host: host, bucket: "manual-b")
+        MockS3URLProtocol.sharedStore.ensureBucket(host: hostNormal, bucket: "server-bucket")
+
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: "manual-a",
+            key: "alpha/file.txt",
+            object: MockS3URLProtocol.StoredObject(data: Data("A".utf8), contentType: "text/plain", lastModified: Date(), etag: "ea", userMetadata: [:])
+        )
+        MockS3URLProtocol.sharedStore.putObject(
+            host: host,
+            bucket: "manual-b",
+            key: "beta/file.txt",
+            object: MockS3URLProtocol.StoredObject(data: Data("B".utf8), contentType: "text/plain", lastModified: Date(), etag: "eb", userMetadata: [:])
+        )
+
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("s3client-manual-buckets-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // 1. Verify backward compatibility decoding legacy connections.json without `customBuckets`
+        let legacyConnId = UUID()
+        let legacyJSON = """
+        [
+          {
+            "id": "\(legacyConnId.uuidString)",
+            "name": "Legacy Restricted Account",
+            "endpoint": "http://\(host)",
+            "region": "us-east-1",
+            "accessKey": "AK_RESTRICTED_NO_LIST",
+            "defaultBucket": "",
+            "defaultPrefix": "",
+            "forcePathStyle": true,
+            "allowInsecureSSL": false,
+            "createdAt": "2026-11-26T00:00:00Z"
+          }
+        ]
+        """
+        try Data(legacyJSON.utf8).write(to: tmpDir.appendingPathComponent("connections.json"))
+
+        MockS3URLProtocol.sharedStore.setForbidListBuckets(accessKey: "AK_RESTRICTED_NO_LIST")
+        let config = makeMockSessionConfig()
+
+        // 2. Open restricted account with no defaultBucket, manually enter two buckets (`manual-a`, `manual-b`)
+        let restrictedId: UUID = try await MainActor.run {
+            let store1 = ConnectionStore(storageDirectory: tmpDir)
+            try assert(store1.connections.count == 1 && store1.connections[0].id == legacyConnId, "Legacy connections.json without customBuckets failed to decode")
+            try assert(store1.connections[0].customBuckets.isEmpty, "Legacy profile customBuckets must default to []")
+            let profile = store1.connections[0]
+            try store1.saveConnection(profile, secretKey: "SK_RES")
+            return profile.id
+        }
+
+        let ws1 = await MainActor.run {
+            let store1 = ConnectionStore(storageDirectory: tmpDir)
+            return WorkspaceManager(connectionStore: store1, configurationOverride: config)
+        }
+        let restrictedProfile = await MainActor.run {
+            ConnectionStore(storageDirectory: tmpDir).connection(for: restrictedId)!
+        }
+        let session1 = await MainActor.run {
+            ws1.openConnectionInNewTab(restrictedProfile)
+        }
+        try await Task.sleep(for: .milliseconds(80))
+        await session1.selectBucket("manual-a", rememberAsCustom: true)
+        await session1.selectBucket("manual-b", rememberAsCustom: true)
+
+        try await MainActor.run {
+            let reloadedStore = ConnectionStore(storageDirectory: tmpDir)
+            let savedCustom = reloadedStore.connection(for: restrictedId)?.customBuckets ?? []
+            try assert(savedCustom == ["manual-a", "manual-b"], "Expected customBuckets [manual-a, manual-b], got \(savedCustom)")
+        }
+
+        // 3. Simulate app restart (new ConnectionStore & WorkspaceManager) -> restores `manual-b` AND dropdown keeps `manual-a`, `manual-b`
+        let (ws2, session2) = await MainActor.run { () -> (WorkspaceManager, BrowserSession) in
+            let store2 = ConnectionStore(storageDirectory: tmpDir)
+            let ws = WorkspaceManager(connectionStore: store2, configurationOverride: config)
+            ws.restoreSessionsIfNeeded()
+            return (ws, ws.activeSession!)
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        try await MainActor.run {
+            try assert(session2.currentBucket == "manual-b", "Expected restored active bucket manual-b, got \(session2.currentBucket)")
+            let names = session2.buckets.map(\.name)
+            try assert(names.contains("manual-a") && names.contains("manual-b"), "Expected restored dropdown to preserve both manual-a and manual-b, got \(names)")
+        }
+
+        // 4. Close tab & reopen connection from sidebar -> still automatically opens last manual bucket `manual-b` with `manual-a` in list
+        await MainActor.run {
+            ws2.closeSession(session2.id)
+        }
+        let session3 = await MainActor.run {
+            let latestProfile = ConnectionStore(storageDirectory: tmpDir).connection(for: restrictedId)!
+            return ws2.openConnectionInNewTab(latestProfile)
+        }
+        try await Task.sleep(for: .milliseconds(120))
+        try await MainActor.run {
+            try assert(session3.currentBucket == "manual-b", "Reopened restricted connection must auto-open manual-b, got \(session3.currentBucket)")
+            try assert(session3.errorMessage == nil, "Reopened connection must not fail with ListBuckets AccessDenied, got \(session3.errorMessage ?? "nil")")
+            let names = session3.buckets.map(\.name)
+            try assert(names.contains("manual-a") && names.contains("manual-b"), "Reopened dropdown must keep both manual buckets, got \(names)")
+        }
+
+        // 5. Normal account where server ListBuckets only returns `["server-bucket"]`, while `partner-bucket` was manually entered
+        let normalProfile = ConnectionProfile(
+            name: "Normal Account",
+            endpoint: "http://\(hostNormal)",
+            region: "us-east-1",
+            accessKey: "AK_NORMAL",
+            forcePathStyle: true
+        )
+        let (ws3, normalSession) = await MainActor.run { () -> (WorkspaceManager, BrowserSession) in
+            let store3 = ConnectionStore(storageDirectory: tmpDir)
+            try? store3.saveConnection(normalProfile, secretKey: "SK_NORM")
+            let ws = WorkspaceManager(connectionStore: store3, configurationOverride: config)
+            return (ws, ws.openConnectionInNewTab(normalProfile))
+        }
+        try await Task.sleep(for: .milliseconds(80))
+        await normalSession.selectBucket("partner-bucket", rememberAsCustom: true)
+        _ = ws3
+
+        // Simulate app restart for normal account: background `listBuckets()` returning only ["server-bucket"] must merge rather than overwrite `partner-bucket`
+        let (ws4, normalRestored) = await MainActor.run { () -> (WorkspaceManager, BrowserSession) in
+            let store4 = ConnectionStore(storageDirectory: tmpDir)
+            let ws = WorkspaceManager(connectionStore: store4, configurationOverride: config)
+            ws.restoreSessionsIfNeeded()
+            return (ws, ws.sessions.last!)
+        }
+        try await Task.sleep(for: .milliseconds(180))
+        try await MainActor.run {
+            _ = ws4
+            try assert(normalRestored.currentBucket == "partner-bucket", "Normal account restart should restore partner-bucket, got \(normalRestored.currentBucket)")
+            let mergedNames = normalRestored.buckets.map(\.name)
+            try assert(mergedNames.contains("server-bucket") && mergedNames.contains("partner-bucket"), "Background listBuckets must merge server-bucket and partner-bucket, got \(mergedNames)")
+        }
+
+        // 6. Removing custom bucket persists across reload
+        try await MainActor.run {
+            session3.removeCustomBucket("manual-a")
+            let store5 = ConnectionStore(storageDirectory: tmpDir)
+            let updated = store5.connection(for: restrictedId)?.customBuckets ?? []
+            try assert(updated == ["manual-b"], "Expected manual-a removed from connections.json, got \(updated)")
+        }
     }
 }

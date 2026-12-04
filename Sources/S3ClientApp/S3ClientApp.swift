@@ -10,6 +10,7 @@ enum AppWindowIdentifier {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var reopenMainWindow: (() -> Void)?
+    @MainActor static var onWillTerminate: (() -> Void)?
     private var windowCloseObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -68,6 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            Self.onWillTerminate?()
+        }
         if let windowCloseObserver {
             NotificationCenter.default.removeObserver(windowCloseObserver)
             self.windowCloseObserver = nil
@@ -238,6 +242,9 @@ struct S3ClientApp: App {
                 .environmentObject(uiState)
                 .frame(minWidth: 1040, minHeight: 680)
                 .task {
+                    AppDelegate.onWillTerminate = {
+                        workspaceManager.persistWorkspaceState()
+                    }
                     workspaceManager.restoreSessionsIfNeeded()
                     uiState.refreshCacheSize()
                 }

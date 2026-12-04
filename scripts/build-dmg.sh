@@ -27,9 +27,9 @@ fi
 PLIST_PATH="$APP_DIR/Contents/Info.plist"
 if [[ -z "${APP_VERSION:-}" ]]; then
   if [[ -f "$PLIST_PATH" ]] && [[ -x "/usr/libexec/PlistBuddy" ]]; then
-    APP_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST_PATH" 2>/dev/null || echo "1.0.1")"
+    APP_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST_PATH" 2>/dev/null || echo "1.0.2")"
   else
-    APP_VERSION="1.0.1"
+    APP_VERSION="1.0.2"
   fi
 fi
 

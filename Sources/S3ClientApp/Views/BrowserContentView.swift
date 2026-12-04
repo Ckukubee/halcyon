@@ -233,6 +233,18 @@ struct BrowserContentView: View {
                 customBucketInput = session.currentBucket
                 isShowingBucketInput = true
             })
+            if !session.currentBucket.isEmpty,
+               session.connection.customBuckets.contains(session.currentBucket),
+               session.currentBucket != session.connection.defaultBucket {
+                let targetToRemove = session.currentBucket
+                list.append(.item(
+                    title: "移除手动 Bucket「\(targetToRemove)」",
+                    systemImage: "trash",
+                    isDestructive: true
+                ) {
+                    session.removeCustomBucket(targetToRemove)
+                })
+            }
             return list
         }
         .help(session.currentBucket.isEmpty ? "选择或手动输入 Bucket" : "当前 Bucket: \(session.currentBucket)")
@@ -252,7 +264,7 @@ struct BrowserContentView: View {
                 .onSubmit {
                     let name = customBucketInput
                     isShowingBucketInput = false
-                    Task { await session.selectBucket(name) }
+                    Task { await session.selectBucket(name, rememberAsCustom: true) }
                 }
             HStack {
                 Spacer()
@@ -262,7 +274,7 @@ struct BrowserContentView: View {
                 Button("确定") {
                     let name = customBucketInput
                     isShowingBucketInput = false
-                    Task { await session.selectBucket(name) }
+                    Task { await session.selectBucket(name, rememberAsCustom: true) }
                 }
                 .buttonStyle(.borderedProminent)
             }

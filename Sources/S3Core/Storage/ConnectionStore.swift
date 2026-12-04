@@ -61,6 +61,36 @@ public final class ConnectionStore: ObservableObject {
         try persistConnections()
     }
 
+    @discardableResult
+    public func rememberCustomBucket(_ bucketName: String, for connectionId: UUID) -> ConnectionProfile? {
+        let trimmed = bucketName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = connections.firstIndex(where: { $0.id == connectionId }) else {
+            return nil
+        }
+        var updated = connections[idx].customBuckets.filter { $0 != trimmed }
+        updated.append(trimmed)
+        connections[idx].customBuckets = updated
+        try? persistConnections()
+        return connections[idx]
+    }
+
+    @discardableResult
+    public func removeCustomBucket(_ bucketName: String, for connectionId: UUID) -> ConnectionProfile? {
+        let trimmed = bucketName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = connections.firstIndex(where: { $0.id == connectionId }) else {
+            return nil
+        }
+        let filtered = connections[idx].customBuckets.filter { $0 != trimmed }
+        guard filtered != connections[idx].customBuckets else {
+            return connections[idx]
+        }
+        connections[idx].customBuckets = filtered
+        try? persistConnections()
+        return connections[idx]
+    }
+
     public func deleteConnection(id: UUID) throws {
         connections.removeAll { $0.id == id }
         bookmarks.removeAll { $0.connectionId == id }

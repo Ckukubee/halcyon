@@ -127,7 +127,10 @@ public final class BrowserSession: ObservableObject, Identifiable {
     @Published public private(set) var calculatingFolderKeys: Set<String> = []
 
     public var onNavigationChanged: (@MainActor () -> Void)?
+    public var onManualBucketEntered: (@MainActor (String) -> Void)?
+    public var onManualBucketRemoved: (@MainActor (String) -> Void)?
 
+    private var serverListedBuckets: [S3Bucket] = []
     private var backStack: [(bucket: String, prefix: String)] = []
     private var forwardStack: [(bucket: String, prefix: String)] = []
     private var inspectTask: Task<Void, Never>?
@@ -167,6 +170,7 @@ public final class BrowserSession: ObservableObject, Identifiable {
         if endpointOrIdentityChanged {
             sessionEpoch &+= 1
             resetCurrentListingForNavigation()
+            serverListedBuckets = []
             buckets = []
             backStack.removeAll()
             forwardStack.removeAll()
@@ -178,7 +182,47 @@ public final class BrowserSession: ObservableObject, Identifiable {
             Task { [weak self] in
                 await self?.connectInitial()
             }
+        } else {
+            buckets = mergedBuckets(serverBuckets: serverListedBuckets)
         }
+    }
+
+    public func syncCustomBuckets(_ customBuckets: [String]) {
+        connection.customBuckets = ConnectionProfile.normalizedCustomBuckets(customBuckets)
+        buckets = mergedBuckets(serverBuckets: serverListedBuckets)
+    }
+
+    public func removeCustomBucket(_ bucketName: String) {
+        let trimmed = bucketName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        connection.customBuckets.removeAll { $0 == trimmed }
+        buckets = mergedBuckets(serverBuckets: serverListedBuckets)
+        onManualBucketRemoved?(trimmed)
+    }
+
+    private func mergedBuckets(serverBuckets: [S3Bucket]) -> [S3Bucket] {
+        var result: [S3Bucket] = []
+        var seen: Set<String> = []
+
+        func appendIfNew(_ name: String) {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
+            result.append(S3Bucket(name: trimmed))
+        }
+
+        for bucket in serverBuckets {
+            appendIfNew(bucket.name)
+        }
+        if !connection.defaultBucket.isEmpty {
+            appendIfNew(connection.defaultBucket)
+        }
+        for custom in connection.customBuckets {
+            appendIfNew(custom)
+        }
+        if !currentBucket.isEmpty {
+            appendIfNew(currentBucket)
+        }
+        return result
     }
 
     private func resetCurrentListingForNavigation() {
@@ -464,8 +508,12 @@ public final class BrowserSession: ObservableObject, Identifiable {
         let targetBucket: String
         if let overrideBucket, !overrideBucket.isEmpty {
             targetBucket = overrideBucket
-        } else {
+        } else if !connection.defaultBucket.isEmpty {
             targetBucket = connection.defaultBucket
+        } else if let lastCustomBucket = connection.customBuckets.last, !lastCustomBucket.isEmpty {
+            targetBucket = lastCustomBucket
+        } else {
+            targetBucket = ""
         }
 
         if !targetBucket.isEmpty {
@@ -475,7 +523,7 @@ public final class BrowserSession: ObservableObject, Identifiable {
             } else {
                 currentPrefix = ConnectionProfile.normalizedPrefix(connection.defaultPrefix)
             }
-            buckets = [S3Bucket(name: currentBucket)]
+            buckets = mergedBuckets(serverBuckets: serverListedBuckets)
             onNavigationChanged?()
 
             await loadCurrentDirectory(reset: true)
@@ -483,7 +531,8 @@ public final class BrowserSession: ObservableObject, Identifiable {
             Task { [weak self] in
                 guard let self else { return }
                 if let list = try? await service.listBuckets(), !list.isEmpty, self.sessionEpoch == epoch {
-                    self.buckets = list
+                    self.serverListedBuckets = list
+                    self.buckets = self.mergedBuckets(serverBuckets: list)
                 }
             }
             return
@@ -492,7 +541,8 @@ public final class BrowserSession: ObservableObject, Identifiable {
         do {
             let list = try await service.listBuckets()
             guard self.sessionEpoch == epoch else { return }
-            self.buckets = list
+            self.serverListedBuckets = list
+            self.buckets = self.mergedBuckets(serverBuckets: list)
             if let first = list.first {
                 self.currentBucket = first.name
                 self.currentPrefix = ConnectionProfile.normalizedPrefix(overridePrefix ?? connection.defaultPrefix)
@@ -510,7 +560,7 @@ public final class BrowserSession: ObservableObject, Identifiable {
         }
     }
 
-    public func selectBucket(_ bucketName: String, initialPrefix: String = "") async {
+    public func selectBucket(_ bucketName: String, initialPrefix: String = "", rememberAsCustom: Bool = false) async {
         let trimmed = bucketName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let normPrefix = ConnectionProfile.normalizedPrefix(initialPrefix)
@@ -518,11 +568,15 @@ public final class BrowserSession: ObservableObject, Identifiable {
             backStack.append((currentBucket, currentPrefix))
             forwardStack.removeAll()
         }
-        if !buckets.contains(where: { $0.name == trimmed }) {
-            buckets.append(S3Bucket(name: trimmed))
+        if rememberAsCustom {
+            var updated = connection.customBuckets.filter { $0 != trimmed }
+            updated.append(trimmed)
+            connection.customBuckets = updated
+            onManualBucketEntered?(trimmed)
         }
         currentBucket = trimmed
         currentPrefix = normPrefix
+        buckets = mergedBuckets(serverBuckets: serverListedBuckets)
         onNavigationChanged?()
         resetCurrentListingForNavigation()
         clearHierarchyState()

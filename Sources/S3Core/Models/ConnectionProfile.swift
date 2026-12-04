@@ -138,10 +138,26 @@ public struct ConnectionProfile: Identifiable, Codable, Hashable, Sendable {
     public var accessKey: String
     public var defaultBucket: String
     public var defaultPrefix: String
+    public var customBuckets: [String]
     public var forcePathStyle: Bool
     public var allowInsecureSSL: Bool
     public var folderId: UUID?
     public var createdAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case endpoint
+        case region
+        case accessKey
+        case defaultBucket
+        case defaultPrefix
+        case customBuckets
+        case forcePathStyle
+        case allowInsecureSSL
+        case folderId
+        case createdAt
+    }
 
     public init(
         id: UUID = UUID(),
@@ -151,6 +167,7 @@ public struct ConnectionProfile: Identifiable, Codable, Hashable, Sendable {
         accessKey: String,
         defaultBucket: String = "",
         defaultPrefix: String = "",
+        customBuckets: [String] = [],
         forcePathStyle: Bool = true,
         allowInsecureSSL: Bool = false,
         folderId: UUID? = nil,
@@ -164,10 +181,54 @@ public struct ConnectionProfile: Identifiable, Codable, Hashable, Sendable {
         self.accessKey = accessKey.trimmingCharacters(in: .whitespacesAndNewlines)
         self.defaultBucket = defaultBucket.trimmingCharacters(in: .whitespacesAndNewlines)
         self.defaultPrefix = Self.normalizedPrefix(defaultPrefix)
+        self.customBuckets = Self.normalizedCustomBuckets(customBuckets)
         self.forcePathStyle = forcePathStyle
         self.allowInsecureSSL = allowInsecureSSL
         self.folderId = folderId
         self.createdAt = createdAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawId = try container.decode(UUID.self, forKey: .id)
+        let rawName = try container.decode(String.self, forKey: .name)
+        let rawEndpoint = try container.decode(String.self, forKey: .endpoint)
+        let rawRegion = try container.decodeIfPresent(String.self, forKey: .region) ?? "us-east-1"
+        let rawAccessKey = try container.decode(String.self, forKey: .accessKey)
+        let rawDefaultBucket = try container.decodeIfPresent(String.self, forKey: .defaultBucket) ?? ""
+        let rawDefaultPrefix = try container.decodeIfPresent(String.self, forKey: .defaultPrefix) ?? ""
+        let rawCustomBuckets = try container.decodeIfPresent([String].self, forKey: .customBuckets) ?? []
+        let rawForcePathStyle = try container.decodeIfPresent(Bool.self, forKey: .forcePathStyle) ?? true
+        let rawAllowInsecureSSL = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureSSL) ?? false
+        let rawFolderId = try container.decodeIfPresent(UUID.self, forKey: .folderId)
+        let rawCreatedAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+
+        self.init(
+            id: rawId,
+            name: rawName,
+            endpoint: rawEndpoint,
+            region: rawRegion,
+            accessKey: rawAccessKey,
+            defaultBucket: rawDefaultBucket,
+            defaultPrefix: rawDefaultPrefix,
+            customBuckets: rawCustomBuckets,
+            forcePathStyle: rawForcePathStyle,
+            allowInsecureSSL: rawAllowInsecureSSL,
+            folderId: rawFolderId,
+            createdAt: rawCreatedAt
+        )
+    }
+
+    /// Normalizes a list of manually entered bucket names by trimming whitespace and deduplicating while preserving order.
+    public static func normalizedCustomBuckets(_ raw: [String]) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+        for entry in raw {
+            let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(trimmed)
+        }
+        return result
     }
 
     /// Normalizes a prefix by trimming leading slashes and ensuring non-empty prefixes end with "/".

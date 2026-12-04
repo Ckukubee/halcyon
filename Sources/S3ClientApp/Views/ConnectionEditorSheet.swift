@@ -229,6 +229,7 @@ struct ConnectionEditorSheet: View {
             accessKey: accessKey,
             defaultBucket: defaultBucket,
             defaultPrefix: defaultPrefix,
+            customBuckets: existingConnection?.customBuckets ?? [],
             forcePathStyle: forcePathStyle,
             allowInsecureSSL: allowInsecureSSL,
             folderId: selectedFolderId,

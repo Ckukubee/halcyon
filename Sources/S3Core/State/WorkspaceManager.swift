@@ -53,6 +53,9 @@ public final class WorkspaceManager: ObservableObject {
         } else if !profile.defaultBucket.isEmpty {
             session.currentBucket = profile.defaultBucket
             session.currentPrefix = ConnectionProfile.normalizedPrefix(profile.defaultPrefix)
+        } else if let lastCustomBucket = profile.customBuckets.last, !lastCustomBucket.isEmpty {
+            session.currentBucket = lastCustomBucket
+            session.currentPrefix = ConnectionProfile.normalizedPrefix(overridePrefix ?? profile.defaultPrefix)
         }
         attachCallbacks(to: session)
         sessions.append(session)
@@ -119,6 +122,12 @@ public final class WorkspaceManager: ObservableObject {
         let token = connectionStore.sessionToken(for: profile.id)
         for session in sessions where session.connection.id == profile.id {
             session.updateCredentials(connection: profile, secretKey: secret, sessionToken: token)
+        }
+    }
+
+    private func syncCustomBuckets(_ customBuckets: [String], forConnectionId connectionId: UUID) {
+        for session in sessions where session.connection.id == connectionId {
+            session.syncCustomBuckets(customBuckets)
         }
     }
 
@@ -203,6 +212,18 @@ public final class WorkspaceManager: ObservableObject {
     private func attachCallbacks(to session: BrowserSession) {
         session.onNavigationChanged = { [weak self] in
             self?.persistWorkspaceState()
+        }
+        session.onManualBucketEntered = { [weak self, weak session] bucketName in
+            guard let self, let session else { return }
+            if let updated = self.connectionStore.rememberCustomBucket(bucketName, for: session.connection.id) {
+                self.syncCustomBuckets(updated.customBuckets, forConnectionId: updated.id)
+            }
+        }
+        session.onManualBucketRemoved = { [weak self, weak session] bucketName in
+            guard let self, let session else { return }
+            if let updated = self.connectionStore.removeCustomBucket(bucketName, for: session.connection.id) {
+                self.syncCustomBuckets(updated.customBuckets, forConnectionId: updated.id)
+            }
         }
     }
 }
