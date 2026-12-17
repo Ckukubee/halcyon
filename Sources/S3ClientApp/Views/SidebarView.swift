@@ -4,8 +4,10 @@ import SwiftUI
 struct SidebarView: View {
     @EnvironmentObject private var connectionStore: ConnectionStore
     @EnvironmentObject private var workspaceManager: WorkspaceManager
+    @EnvironmentObject private var transferManager: TransferManager
     @EnvironmentObject private var uiState: AppUIState
     @Environment(\.appTheme) private var theme
+    @Namespace private var themePillNamespace
 
     @State private var connectionToDelete: ConnectionProfile? = nil
     @State private var quickTestResult: (title: String, message: String)? = nil
@@ -30,12 +32,18 @@ struct SidebarView: View {
                     .font(theme.font(.brand, weight: .semibold))
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
+                if transferManager.activeCount > 0 {
+                    PulsingStatusBeacon(color: theme.downlinkPrimary, size: 5.5, isPulsing: true)
+                }
                 Text("S3")
                     .font(theme.font(.micro, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(theme.textMuted)
+                    .foregroundStyle(transferManager.activeCount > 0 ? theme.downlinkPrimary : theme.textMuted)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(theme.hairline, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(
+                        transferManager.activeCount > 0 ? theme.downlinkPrimary.opacity(0.14) : theme.hairline,
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
             }
             .padding(.horizontal, 12)
             .frame(height: 40)
@@ -534,26 +542,32 @@ struct SidebarView: View {
     private func themeModePill(mode: AppThemeMode, title: String, icon: String) -> some View {
         let isSelected = (uiState.themeMode == mode)
         return Button {
-            uiState.themeMode = mode
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(theme.font(.caption, weight: .medium))
-                Text(title)
-                    .font(theme.font(.caption, weight: isSelected ? .semibold : .regular))
-                    .lineLimit(1)
+            withAnimation(AppMotion.snappy) {
+                uiState.themeMode = mode
             }
-            .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
+        } label: {
+            ZStack {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(theme.cardBg)
+                        .shadow(color: theme.cardShadow, radius: 1, y: 1)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .stroke(theme.controlBorder, lineWidth: 1)
+                        )
+                        .matchedGeometryEffect(id: "themePill", in: themePillNamespace)
+                }
+
+                HStack(spacing: 3) {
+                    Image(systemName: icon)
+                        .font(theme.font(.caption, weight: .medium))
+                    Text(title)
+                        .font(theme.font(.caption, weight: isSelected ? .semibold : .regular))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isSelected ? theme.cardBg : Color.clear)
-                    .shadow(color: isSelected ? theme.cardShadow : .clear, radius: 1, y: 1)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(isSelected ? theme.controlBorder : Color.clear, lineWidth: 1)
-            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -747,9 +761,7 @@ private struct ConnectionSidebarRow: View {
                         .lineLimit(1)
 
                     if openTabCount > 0 {
-                        Circle()
-                            .fill(theme.statusOnline)
-                            .frame(width: 6, height: 6)
+                        PulsingStatusBeacon(color: theme.statusOnline, size: 6, isPulsing: isActive)
                     }
                 }
 
@@ -790,10 +802,29 @@ private struct ConnectionSidebarRow: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(isActive ? theme.controlBorder : Color.clear, lineWidth: 1)
+                .stroke(isActive ? theme.accentBorder : (isHovered ? theme.hairline : Color.clear), lineWidth: 1)
         )
+        .overlay(alignment: .leading) {
+            if isActive {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [theme.uplinkPrimary, theme.downlinkPrimary],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 3)
+                    .padding(.vertical, 6)
+                    .shadow(color: theme.glowCyan, radius: 3)
+            }
+        }
         .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            withAnimation(AppMotion.hover) {
+                isHovered = hovering
+            }
+        }
     }
 }
 

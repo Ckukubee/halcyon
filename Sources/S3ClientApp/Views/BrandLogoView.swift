@@ -4,84 +4,117 @@ import SwiftUI
 /// frameless midnight-slate squircle housing a multi-facet origami swift with luminous steel-blue rim highlights.
 struct S3BrandLogoView: View {
     let size: CGFloat
+    var isAnimated: Bool = false
     @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let cornerRadius = size * 0.224
+        let animateNow = isAnimated && !reduceMotion
 
-        Canvas { ctx, canvasSize in
-            let rect = CGRect(origin: .zero, size: canvasSize)
-            let squircle = Path(roundedRect: rect, cornerRadius: cornerRadius, style: .continuous)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animateNow)) { timeline in
+            let t = animateNow ? timeline.date.timeIntervalSinceReferenceDate : 0.0
 
-            ctx.drawLayer { layer in
-                layer.clip(to: squircle)
+            Canvas { ctx, canvasSize in
+                let rect = CGRect(origin: .zero, size: canvasSize)
+                let squircle = Path(roundedRect: rect, cornerRadius: cornerRadius, style: .continuous)
 
-                // Frameless midnight-slate background gradient
-                let bgGradient = Gradient(colors: [
-                    Color(hex: 0x191F2E),
-                    Color(hex: 0x080A0F)
-                ])
-                layer.fill(
-                    squircle,
-                    with: .linearGradient(
-                        bgGradient,
-                        startPoint: CGPoint(x: rect.midX, y: 0),
-                        endPoint: CGPoint(x: rect.midX, y: rect.height)
+                ctx.drawLayer { layer in
+                    layer.clip(to: squircle)
+
+                    // Frameless midnight-slate background gradient
+                    let bgGradient = Gradient(colors: [
+                        Color(hex: 0x191F2E),
+                        Color(hex: 0x080A0F)
+                    ])
+                    layer.fill(
+                        squircle,
+                        with: .linearGradient(
+                            bgGradient,
+                            startPoint: CGPoint(x: rect.midX, y: 0),
+                            endPoint: CGPoint(x: rect.midX, y: rect.height)
+                        )
                     )
-                )
 
-                // Behind-bird steel-blue and ice-silver radial glow
-                layer.fill(
-                    squircle,
-                    with: .radialGradient(
-                        Gradient(colors: [
-                            Color(hex: 0x4D7DF0, alpha: 0.28),
-                            Color(hex: 0x4D7DF0, alpha: 0.0)
-                        ]),
-                        center: pt(0.50, 0.45, in: rect),
-                        startRadius: 0,
-                        endRadius: rect.width * 0.58
+                    // Behind-bird steel-blue and ice-silver radial glow
+                    let glowAlpha = animateNow ? (0.26 + 0.08 * sin(t * 1.4)) : 0.28
+                    layer.fill(
+                        squircle,
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color(hex: 0x4D7DF0, alpha: glowAlpha),
+                                Color(hex: 0x4D7DF0, alpha: 0.0)
+                            ]),
+                            center: pt(0.50, 0.45, in: rect),
+                            startRadius: 0,
+                            endRadius: rect.width * 0.58
+                        )
                     )
-                )
-                layer.fill(
-                    squircle,
-                    with: .radialGradient(
-                        Gradient(colors: [
-                            Color(hex: 0xDDE8FF, alpha: 0.11),
-                            Color(hex: 0xDDE8FF, alpha: 0.0)
-                        ]),
-                        center: pt(0.44, 0.40, in: rect),
-                        startRadius: 0,
-                        endRadius: rect.width * 0.36
+                    layer.fill(
+                        squircle,
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color(hex: 0xDDE8FF, alpha: 0.11),
+                                Color(hex: 0xDDE8FF, alpha: 0.0)
+                            ]),
+                            center: pt(0.44, 0.40, in: rect),
+                            startRadius: 0,
+                            endRadius: rect.width * 0.36
+                        )
                     )
-                )
 
-                // Subtle orbital arc and starlight pinpoint glints
-                let orbitR = rect.width * 0.345
-                let orbitCenter = pt(0.50, 0.50, in: rect)
-                let orbitRect = CGRect(x: orbitCenter.x - orbitR, y: orbitCenter.y - orbitR, width: orbitR * 2, height: orbitR * 2)
-                layer.stroke(
-                    Path(ellipseIn: orbitRect),
-                    with: .color(Color(hex: 0x9BB9FF, alpha: 0.12)),
-                    lineWidth: max(0.4, rect.width * 0.004)
-                )
+                    // Subtle orbital arc and starlight pinpoint glints
+                    let orbitR = rect.width * 0.345
+                    let orbitCenter = pt(0.50, 0.50, in: rect)
+                    let orbitRect = CGRect(x: orbitCenter.x - orbitR, y: orbitCenter.y - orbitR, width: orbitR * 2, height: orbitR * 2)
+                    layer.stroke(
+                        Path(ellipseIn: orbitRect),
+                        with: .color(Color(hex: 0x9BB9FF, alpha: animateNow ? 0.18 : 0.12)),
+                        lineWidth: max(0.4, rect.width * 0.004)
+                    )
 
-                if rect.width >= 28 {
-                    for (nx, ny, rFrac, alpha) in [
-                        (0.79, 0.19, 0.011, 0.65),
-                        (0.82, 0.78, 0.0085, 0.45),
-                        (0.18, 0.24, 0.0075, 0.35)
-                    ] as [(CGFloat, CGFloat, CGFloat, Double)] {
-                        let p = pt(nx, ny, in: rect)
-                        let r = max(0.7, rect.width * rFrac)
+                    if animateNow && rect.width >= 40 {
+                        let angle = t * 0.85 - 0.65
+                        var trail = Path()
+                        trail.addArc(
+                            center: orbitCenter,
+                            radius: orbitR,
+                            startAngle: Angle.radians(angle - 0.55),
+                            endAngle: Angle.radians(angle),
+                            clockwise: false
+                        )
+                        layer.stroke(
+                            trail,
+                            with: .color(Color(hex: 0x7DD3FC, alpha: 0.55)),
+                            style: StrokeStyle(lineWidth: max(1.0, rect.width * 0.014), lineCap: .round)
+                        )
+
+                        let satX = orbitCenter.x + cos(angle) * orbitR
+                        let satY = orbitCenter.y + sin(angle) * orbitR
+                        let satR = max(1.4, rect.width * 0.022)
                         layer.fill(
-                            Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
-                            with: .color(Color(hex: 0xDCE8FF, alpha: alpha))
+                            Path(ellipseIn: CGRect(x: satX - satR, y: satY - satR, width: satR * 2, height: satR * 2)),
+                            with: .color(Color(hex: 0xE0F2FE))
                         )
                     }
-                }
 
-                drawOrigamiSwift(in: &layer, rect: rect)
+                    if rect.width >= 28 {
+                        for (nx, ny, rFrac, alpha) in [
+                            (0.79, 0.19, 0.011, 0.65),
+                            (0.82, 0.78, 0.0085, 0.45),
+                            (0.18, 0.24, 0.0075, 0.35)
+                        ] as [(CGFloat, CGFloat, CGFloat, Double)] {
+                            let p = pt(nx, ny, in: rect)
+                            let r = max(0.7, rect.width * rFrac)
+                            layer.fill(
+                                Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                                with: .color(Color(hex: 0xDCE8FF, alpha: alpha))
+                            )
+                        }
+                    }
+
+                    drawOrigamiSwift(in: &layer, rect: rect)
+                }
             }
         }
         .frame(width: size, height: size)

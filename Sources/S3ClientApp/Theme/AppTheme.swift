@@ -122,6 +122,12 @@ enum AppFontRole: Sendable {
     }
 }
 
+enum AppMotion {
+    static let snappy = Animation.spring(response: 0.24, dampingFraction: 0.84)
+    static let smooth = Animation.spring(response: 0.34, dampingFraction: 0.86)
+    static let hover = Animation.easeOut(duration: 0.14)
+}
+
 enum AppThemeMode: String, CaseIterable, Codable, Sendable {
     case slateLight
     case graphiteDark
@@ -190,13 +196,29 @@ struct AppThemePalette: Sendable {
 
     let rowHoverBg: Color
     let cardShadow: Color
+
+    let uplinkPrimary: Color
+    let uplinkSecondary: Color
+    let downlinkPrimary: Color
+    let downlinkSecondary: Color
+    let relayPrimary: Color
+    let relaySecondary: Color
+    let tunnelTrackBg: Color
+    let tunnelTrackBorder: Color
+    let tunnelRailTick: Color
+    let glowPrimary: Color
+    let glowCyan: Color
+    let glowSuccess: Color
+    let glassTopHighlight: Color
+    let gridOverlay: Color
+
     var uiScale: CGFloat = 1.0
 
     var windowChromeNSColor: NSColor {
         if isDark {
-            return NSColor(srgbRed: 0.078, green: 0.082, blue: 0.094, alpha: 1.0)
+            return NSColor(srgbRed: 0.055, green: 0.067, blue: 0.094, alpha: 1.0)
         }
-        return NSColor(srgbRed: 0.953, green: 0.957, blue: 0.965, alpha: 1.0)
+        return NSColor(srgbRed: 0.945, green: 0.957, blue: 0.976, alpha: 1.0)
     }
 
     func scaled(_ baseValue: CGFloat) -> CGFloat {
@@ -245,82 +267,110 @@ struct AppThemePalette: Sendable {
         return base.withScale(uiScale)
     }
 
-    /// Scheme A: Crisp Precision Light (Linear Light / Transmit 5)
+    /// Scheme A: Crisp Optical Lab Light (Linear Light / Transmit 5)
     static let slateLight = AppThemePalette(
         isDark: false,
-        sidebarBg: Color(hex: 0xF3F4F6),
-        tabRailBg: Color(hex: 0xF4F5F7),
-        toolbarBg: Color(hex: 0xFAFAFB),
+        sidebarBg: Color(hex: 0xF1F4F9),
+        tabRailBg: Color(hex: 0xF3F6FA),
+        toolbarBg: Color(hex: 0xF8FAFC),
         surfaceBg: Color(hex: 0xFFFFFF),
-        inspectorBg: Color(hex: 0xF9FAFB),
+        inspectorBg: Color(hex: 0xF6F8FC),
         cardBg: Color(hex: 0xFFFFFF),
         controlBg: Color(hex: 0xFFFFFF),
-        controlHoverBg: Color(hex: 0xF3F4F6),
-        controlPressedBg: Color(hex: 0xEAECEF),
+        controlHoverBg: Color(hex: 0xF1F5F9),
+        controlPressedBg: Color(hex: 0xE2E8F0),
         inputBg: Color(hex: 0xFFFFFF),
-        hairline: Color(hex: 0xE5E7EB),
-        controlBorder: Color(hex: 0xD9DCE1),
-        textPrimary: Color(hex: 0x18181B),
-        textSecondary: Color(hex: 0x525866),
-        textMuted: Color(hex: 0x8B929E),
-        accent: Color(hex: 0x3B6CE7),
-        accentSoft: Color(hex: 0x3B6CE7, alpha: 0.11),
-        accentBorder: Color(hex: 0x3B6CE7, alpha: 0.30),
-        primaryButtonBg: Color(hex: 0x18181B),
-        primaryButtonHoverBg: Color(hex: 0x2C2C32),
-        primaryButtonPressedBg: Color(hex: 0x0F0F12),
+        hairline: Color(hex: 0xE2E8F0),
+        controlBorder: Color(hex: 0xCBD5E1),
+        textPrimary: Color(hex: 0x0F172A),
+        textSecondary: Color(hex: 0x475569),
+        textMuted: Color(hex: 0x7C8798),
+        accent: Color(hex: 0x2B63E8),
+        accentSoft: Color(hex: 0x2B63E8, alpha: 0.11),
+        accentBorder: Color(hex: 0x2B63E8, alpha: 0.30),
+        primaryButtonBg: Color(hex: 0x161D2F),
+        primaryButtonHoverBg: Color(hex: 0x232E47),
+        primaryButtonPressedBg: Color(hex: 0x0E1320),
         primaryButtonText: .white,
-        folderIcon: Color(hex: 0x5E7CE2),
-        fileIcon: Color(hex: 0x646C7A),
-        statusOnline: Color(hex: 0x3B9E6D),
-        bookmarkIcon: Color(hex: 0xB0843B),
+        folderIcon: Color(hex: 0x4B70E2),
+        fileIcon: Color(hex: 0x64748B),
+        statusOnline: Color(hex: 0x10B981),
+        bookmarkIcon: Color(hex: 0xC48A2D),
         tlsBadgeBg: Color(hex: 0xECEEF2),
-        tlsBadgeText: Color(hex: 0x525866),
-        danger: Color(hex: 0xD64545),
-        dangerSoft: Color(hex: 0xD64545, alpha: 0.10),
-        warning: Color(hex: 0xC78529),
-        warningSoft: Color(hex: 0xC78529, alpha: 0.12),
-        rowHoverBg: Color.black.opacity(0.035),
-        cardShadow: Color.black.opacity(0.045)
+        tlsBadgeText: Color(hex: 0x475569),
+        danger: Color(hex: 0xDC2626),
+        dangerSoft: Color(hex: 0xDC2626, alpha: 0.10),
+        warning: Color(hex: 0xD97706),
+        warningSoft: Color(hex: 0xD97706, alpha: 0.12),
+        rowHoverBg: Color(hex: 0x2B63E8, alpha: 0.045),
+        cardShadow: Color.black.opacity(0.05),
+        uplinkPrimary: Color(hex: 0x2563EB),
+        uplinkSecondary: Color(hex: 0x0EA5E9),
+        downlinkPrimary: Color(hex: 0x0891B2),
+        downlinkSecondary: Color(hex: 0x10B981),
+        relayPrimary: Color(hex: 0x6366F1),
+        relaySecondary: Color(hex: 0x14B8A6),
+        tunnelTrackBg: Color(hex: 0x0F172A),
+        tunnelTrackBorder: Color(hex: 0x3B82F6, alpha: 0.30),
+        tunnelRailTick: Color.white.opacity(0.18),
+        glowPrimary: Color(hex: 0x2563EB, alpha: 0.24),
+        glowCyan: Color(hex: 0x06B6D4, alpha: 0.24),
+        glowSuccess: Color(hex: 0x10B981, alpha: 0.24),
+        glassTopHighlight: Color.white.opacity(0.75),
+        gridOverlay: Color(hex: 0x2563EB, alpha: 0.055)
     )
 
-    /// Scheme C: Graphite Precision Dark (Linear Dark / TablePlus Dark)
+    /// Scheme C: Obsidian-Slate Cockpit Dark (Linear Dark / Orbital Telemetry)
     static let graphiteDark = AppThemePalette(
         isDark: true,
-        sidebarBg: Color(hex: 0x141518),
-        tabRailBg: Color(hex: 0x16181C),
-        toolbarBg: Color(hex: 0x191B1F),
-        surfaceBg: Color(hex: 0x1B1D22),
-        inspectorBg: Color(hex: 0x17191D),
-        cardBg: Color(hex: 0x1F2127),
-        controlBg: Color(hex: 0x22252C),
-        controlHoverBg: Color(hex: 0x2A2E37),
-        controlPressedBg: Color(hex: 0x323742),
-        inputBg: Color(hex: 0x131519),
-        hairline: Color.white.opacity(0.08),
-        controlBorder: Color.white.opacity(0.11),
-        textPrimary: Color(hex: 0xECEEF2),
-        textSecondary: Color(hex: 0x9AA1AE),
-        textMuted: Color(hex: 0x68707E),
-        accent: Color(hex: 0x5C87E6),
-        accentSoft: Color(hex: 0x5C87E6, alpha: 0.17),
-        accentBorder: Color(hex: 0x5C87E6, alpha: 0.36),
-        primaryButtonBg: Color(hex: 0x5C87E6),
-        primaryButtonHoverBg: Color(hex: 0x6D94EB),
-        primaryButtonPressedBg: Color(hex: 0x4D77D6),
+        sidebarBg: Color(hex: 0x0E1118),
+        tabRailBg: Color(hex: 0x11151E),
+        toolbarBg: Color(hex: 0x141923),
+        surfaceBg: Color(hex: 0x10141C),
+        inspectorBg: Color(hex: 0x121620),
+        cardBg: Color(hex: 0x171D2A),
+        controlBg: Color(hex: 0x1B2231),
+        controlHoverBg: Color(hex: 0x232B3E),
+        controlPressedBg: Color(hex: 0x2B354C),
+        inputBg: Color(hex: 0x0C0F16),
+        hairline: Color(hex: 0x7BA4FF, alpha: 0.11),
+        controlBorder: Color(hex: 0x90B4FF, alpha: 0.17),
+        textPrimary: Color(hex: 0xEFF3FA),
+        textSecondary: Color(hex: 0x9CA7BA),
+        textMuted: Color(hex: 0x677489),
+        accent: Color(hex: 0x4F8BFF),
+        accentSoft: Color(hex: 0x4F8BFF, alpha: 0.17),
+        accentBorder: Color(hex: 0x4F8BFF, alpha: 0.38),
+        primaryButtonBg: Color(hex: 0x4F8BFF),
+        primaryButtonHoverBg: Color(hex: 0x649AFF),
+        primaryButtonPressedBg: Color(hex: 0x3C76EA),
         primaryButtonText: .white,
-        folderIcon: Color(hex: 0x7FA2EA),
-        fileIcon: Color(hex: 0x8E95A2),
-        statusOnline: Color(hex: 0x55B985),
-        bookmarkIcon: Color(hex: 0xCFA257),
-        tlsBadgeBg: Color(hex: 0xD4A35C, alpha: 0.14),
-        tlsBadgeText: Color(hex: 0xD4A35C),
-        danger: Color(hex: 0xE05D5D),
-        dangerSoft: Color(hex: 0xE05D5D, alpha: 0.14),
-        warning: Color(hex: 0xD4A35C),
-        warningSoft: Color(hex: 0xD4A35C, alpha: 0.14),
-        rowHoverBg: Color.white.opacity(0.045),
-        cardShadow: Color.black.opacity(0.28)
+        folderIcon: Color(hex: 0x7BA6FF),
+        fileIcon: Color(hex: 0x8C98AD),
+        statusOnline: Color(hex: 0x34D399),
+        bookmarkIcon: Color(hex: 0xE0AE57),
+        tlsBadgeBg: Color(hex: 0xD4A35C, alpha: 0.15),
+        tlsBadgeText: Color(hex: 0xE2B26B),
+        danger: Color(hex: 0xF87171),
+        dangerSoft: Color(hex: 0xF87171, alpha: 0.15),
+        warning: Color(hex: 0xFBBF24),
+        warningSoft: Color(hex: 0xFBBF24, alpha: 0.15),
+        rowHoverBg: Color(hex: 0x6EA8FF, alpha: 0.065),
+        cardShadow: Color.black.opacity(0.36),
+        uplinkPrimary: Color(hex: 0x5B8CFF),
+        uplinkSecondary: Color(hex: 0x38BDF8),
+        downlinkPrimary: Color(hex: 0x06B6D4),
+        downlinkSecondary: Color(hex: 0x34D399),
+        relayPrimary: Color(hex: 0x818CF8),
+        relaySecondary: Color(hex: 0x2DD4BF),
+        tunnelTrackBg: Color(hex: 0x090D16),
+        tunnelTrackBorder: Color(hex: 0x60A5FA, alpha: 0.24),
+        tunnelRailTick: Color.white.opacity(0.16),
+        glowPrimary: Color(hex: 0x4F8BFF, alpha: 0.45),
+        glowCyan: Color(hex: 0x22D3EE, alpha: 0.45),
+        glowSuccess: Color(hex: 0x34D399, alpha: 0.45),
+        glassTopHighlight: Color.white.opacity(0.11),
+        gridOverlay: Color(hex: 0x6EA8FF, alpha: 0.06)
     )
 }
 

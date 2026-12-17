@@ -82,9 +82,7 @@ struct MillerColumnsBrowserView: View {
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
                 if column.isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .scaleEffect(0.75)
+                    OrbitalScannerLoader(size: theme.scaled(13))
                 } else {
                     Text("\(column.items.count)")
                         .font(theme.font(.caption, monospacedDigits: true))
@@ -94,12 +92,15 @@ struct MillerColumnsBrowserView: View {
             .padding(.horizontal, 10)
             .frame(height: theme.scaled(32))
             .background(theme.toolbarBg)
+            .overlay(alignment: .bottom) {
+                LaserScanLoadingBar(isActive: column.isLoading)
+            }
 
             ThemeHairline()
 
             if column.isLoading && column.items.isEmpty {
-                VStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                VStack(spacing: 10) {
+                    OrbitalScannerLoader(size: theme.scaled(30))
                     Text("加载中...")
                         .font(theme.font(.caption))
                         .foregroundStyle(theme.textSecondary)
@@ -178,66 +179,31 @@ struct MillerColumnsBrowserView: View {
         let isSelected = session.selectedKeys.contains(item.key)
         let isBranchActive = (column.activeChildFolderKey == item.key)
 
-        return Button {
-            let clickCount = NSApp.currentEvent?.clickCount ?? 1
-            if item.isFolder {
-                if clickCount >= 2 {
-                    Task { await session.enterFolder(item) }
-                } else {
-                    Task { await session.selectColumnFolder(item, atColumnIndex: column.columnIndex) }
-                }
-            } else {
-                session.selectColumnFile(item, atColumnIndex: column.columnIndex)
-                if clickCount >= 2 {
-                    onQuickLook(item)
-                }
-            }
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: iconName(for: item))
-                    .font(theme.font(.body))
-                    .foregroundStyle(isSelected ? Color.white : iconColor(for: item))
-                    .frame(width: theme.scaled(20))
-
-                Text(item.name)
-                    .font(theme.font(.body, weight: (isSelected || isBranchActive) ? .medium : .regular))
-                    .foregroundStyle(isSelected ? Color.white : theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
+        return MillerColumnRowView(
+            item: item,
+            iconName: iconName(for: item),
+            iconColor: iconColor(for: item),
+            isSelected: isSelected,
+            isBranchActive: isBranchActive,
+            onTap: {
+                let clickCount = NSApp.currentEvent?.clickCount ?? 1
                 if item.isFolder {
-                    Image(systemName: "chevron.right")
-                        .font(theme.font(.micro, weight: .bold))
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.9) : (isBranchActive ? theme.accent : theme.textMuted))
+                    if clickCount >= 2 {
+                        Task { await session.enterFolder(item) }
+                    } else {
+                        Task { await session.selectColumnFolder(item, atColumnIndex: column.columnIndex) }
+                    }
                 } else {
-                    Text(item.formattedSize)
-                        .font(theme.font(.caption, monospacedDigits: true))
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : theme.textMuted)
+                    session.selectColumnFile(item, atColumnIndex: column.columnIndex)
+                    if clickCount >= 2 {
+                        onQuickLook(item)
+                    }
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: theme.scaled(31))
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(rowBackground(isSelected: isSelected, isBranchActive: isBranchActive))
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        )
         .contextMenu {
             itemContextMenu(item: item, column: column)
         }
-    }
-
-    private func rowBackground(isSelected: Bool, isBranchActive: Bool) -> Color {
-        if isSelected {
-            return theme.accent
-        }
-        if isBranchActive {
-            return theme.accentSoft
-        }
-        return Color.clear
     }
 
     @ViewBuilder
@@ -325,5 +291,82 @@ struct MillerColumnsBrowserView: View {
 
     private func iconColor(for item: S3ObjectItem) -> Color {
         item.isFolder ? theme.folderIcon : theme.fileIcon
+    }
+}
+
+private struct MillerColumnRowView: View {
+    let item: S3ObjectItem
+    let iconName: String
+    let iconColor: Color
+    let isSelected: Bool
+    let isBranchActive: Bool
+    let onTap: () -> Void
+
+    @Environment(\.appTheme) private var theme
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 7) {
+                Image(systemName: iconName)
+                    .font(theme.font(.body))
+                    .foregroundStyle(isSelected ? Color.white : iconColor)
+                    .frame(width: theme.scaled(20))
+
+                Text(item.name)
+                    .font(theme.font(.body, weight: (isSelected || isBranchActive) ? .medium : .regular))
+                    .foregroundStyle(isSelected ? Color.white : theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if item.isFolder {
+                    Image(systemName: "chevron.right")
+                        .font(theme.font(.micro, weight: .bold))
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.9) : (isBranchActive ? theme.accent : theme.textMuted))
+                } else {
+                    Text(item.formattedSize)
+                        .font(theme.font(.caption, monospacedDigits: true))
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : theme.textMuted)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: theme.scaled(31))
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(backgroundStyle)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(isSelected ? theme.uplinkSecondary.opacity(0.45) : Color.clear, lineWidth: 1)
+            )
+            .shadow(color: isSelected ? theme.glowPrimary.opacity(0.65) : .clear, radius: 4, y: 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(AppMotion.hover) {
+                isHovered = hovering
+            }
+        }
+    }
+
+    private var backgroundStyle: AnyShapeStyle {
+        if isSelected {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [theme.uplinkPrimary, theme.accent],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+        }
+        if isBranchActive {
+            return AnyShapeStyle(theme.accentSoft)
+        }
+        if isHovered {
+            return AnyShapeStyle(theme.rowHoverBg)
+        }
+        return AnyShapeStyle(Color.clear)
     }
 }

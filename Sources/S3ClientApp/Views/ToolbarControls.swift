@@ -10,6 +10,7 @@ enum ToolbarMetrics {
 struct ToolbarSegmentedModePicker: View {
     @Binding var viewMode: BrowserViewMode
     @Environment(\.appTheme) private var theme
+    @Namespace private var pickerNamespace
 
     var body: some View {
         let controlHeight = theme.scaled(ToolbarMetrics.height)
@@ -43,14 +44,28 @@ struct ToolbarSegmentedModePicker: View {
     private func modeButton(mode: BrowserViewMode, systemImage: String, helpText: String, controlHeight: CGFloat) -> some View {
         let isSelected = (viewMode == mode)
         return Button {
-            viewMode = mode
+            withAnimation(AppMotion.snappy) {
+                viewMode = mode
+            }
         } label: {
-            Image(systemName: systemImage)
-                .font(theme.font(.subhead, weight: .medium))
-                .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
-                .frame(width: controlHeight, height: controlHeight)
-                .background(isSelected ? theme.accentSoft : Color.clear)
-                .contentShape(Rectangle())
+            ZStack {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius - 1, style: .continuous)
+                        .fill(theme.accentSoft)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius - 1, style: .continuous)
+                                .stroke(theme.accentBorder, lineWidth: 1)
+                        )
+                        .padding(1.5)
+                        .matchedGeometryEffect(id: "modePill", in: pickerNamespace)
+                }
+
+                Image(systemName: systemImage)
+                    .font(theme.font(.subhead, weight: .medium))
+                    .foregroundStyle(isSelected ? theme.accent : theme.textSecondary)
+            }
+            .frame(width: controlHeight, height: controlHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(helpText)
@@ -65,6 +80,7 @@ struct ToolbarButtonStyle: ButtonStyle {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.appTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -76,12 +92,32 @@ struct ToolbarButtonStyle: ButtonStyle {
             .foregroundStyle(foregroundColor)
             .background(
                 RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous)
-                    .fill(backgroundColor(isPressed: configuration.isPressed))
+                    .fill(backgroundFill(isPressed: configuration.isPressed))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous)
                     .stroke(borderColor, lineWidth: 1)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [prominent && isEnabled ? Color.white.opacity(0.28) : theme.glassTopHighlight, .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .padding(0.5)
+            )
+            .shadow(
+                color: (prominent && isEnabled && isHovered) ? theme.glowPrimary : .clear,
+                radius: 6,
+                y: 2
+            )
+            .scaleEffect((configuration.isPressed && !reduceMotion && isEnabled) ? 0.97 : 1.0)
+            .animation(AppMotion.snappy, value: configuration.isPressed)
+            .animation(AppMotion.hover, value: isHovered)
             .contentShape(RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous))
             .onHover { isHovered = $0 }
     }
@@ -102,31 +138,52 @@ struct ToolbarButtonStyle: ButtonStyle {
         return theme.textPrimary
     }
 
-    private func backgroundColor(isPressed: Bool) -> Color {
+    private func backgroundFill(isPressed: Bool) -> AnyShapeStyle {
         if prominent {
-            if !isEnabled { return theme.controlBg.opacity(0.5) }
-            if isPressed { return theme.primaryButtonPressedBg }
-            if isHovered { return theme.primaryButtonHoverBg }
-            return theme.primaryButtonBg
+            if !isEnabled {
+                return AnyShapeStyle(theme.controlBg.opacity(0.5))
+            }
+            if isPressed {
+                return AnyShapeStyle(theme.primaryButtonPressedBg)
+            }
+            if isHovered {
+                return AnyShapeStyle(
+                    LinearGradient(
+                        colors: [theme.uplinkPrimary, theme.accent],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            }
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [theme.primaryButtonBg, theme.primaryButtonHoverBg],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
         }
         if isActiveToggle && isEnabled {
-            return isPressed ? theme.accentSoft.opacity(1.3) : theme.accentSoft
+            return AnyShapeStyle(isPressed ? theme.accentSoft.opacity(1.3) : theme.accentSoft)
         }
         if !isEnabled {
-            return theme.controlBg.opacity(0.45)
+            return AnyShapeStyle(theme.controlBg.opacity(0.45))
         }
         if isPressed {
-            return theme.controlPressedBg
+            return AnyShapeStyle(theme.controlPressedBg)
         }
         if isHovered {
-            return theme.controlHoverBg
+            return AnyShapeStyle(theme.controlHoverBg)
         }
-        return theme.controlBg
+        return AnyShapeStyle(theme.controlBg)
     }
 
     private var borderColor: Color {
-        if prominent { return .clear }
+        if prominent {
+            return isEnabled && isHovered ? theme.uplinkSecondary.opacity(0.55) : .clear
+        }
         if isActiveToggle && isEnabled { return theme.accentBorder }
+        if isHovered && isEnabled { return theme.accentBorder }
         return isEnabled ? theme.controlBorder : theme.hairline.opacity(0.65)
     }
 }

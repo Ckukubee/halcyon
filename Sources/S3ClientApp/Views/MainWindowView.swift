@@ -61,12 +61,12 @@ struct MainWindowView: View {
                         EmptyWorkspaceView()
                     }
 
-                    ThemeHairline()
-
                     TransferDrawerView()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .animation(AppMotion.snappy, value: uiState.isSidebarVisible)
+            .animation(AppMotion.snappy, value: uiState.isInspectorVisible)
         }
         .background(theme.surfaceBg)
         .background(
@@ -264,40 +264,101 @@ private struct EmptyWorkspaceView: View {
     @Environment(\.appTheme) private var theme
 
     var body: some View {
-        VStack(spacing: theme.scaled(18)) {
-            S3BrandLogoView(size: theme.scaled(72))
+        ZStack {
+            theme.surfaceBg
+            OrbitalBackdropView()
 
-            VStack(spacing: 6) {
-                Text("Halcyon")
-                    .font(theme.font(.heading, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text("从左侧边栏选择任意连接或书签，支持多标签页并行浏览、跨连接复制粘贴与拖拽传输。")
-                    .font(theme.font(.body))
-                    .foregroundStyle(theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: theme.scaled(460))
-            }
+            VStack(spacing: theme.scaled(18)) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [theme.glowPrimary, theme.glowCyan.opacity(0.35), .clear],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: theme.scaled(68)
+                            )
+                        )
+                        .frame(width: theme.scaled(136), height: theme.scaled(136))
 
-            HStack(spacing: 10) {
-                Button {
-                    uiState.newConnectionInitialFolderId = nil
-                    uiState.isPresentingNewConnection = true
-                } label: {
-                    Label("新建连接", systemImage: "plus")
+                    S3BrandLogoView(size: theme.scaled(80), isAnimated: true)
                 }
-                .buttonStyle(ToolbarButtonStyle(prominent: true))
 
-                if let first = connectionStore.connections.first {
+                VStack(spacing: 8) {
+                    Text("S3 OBJECT TELEMETRY")
+                        .font(.system(size: theme.scaled(10), weight: .bold, design: .monospaced))
+                        .tracking(2.2)
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(theme.accentSoft, in: Capsule())
+                        .overlay(Capsule().stroke(theme.accentBorder, lineWidth: 1))
+
+                    Text("Halcyon")
+                        .font(theme.font(.heading, weight: .bold))
+                        .foregroundStyle(theme.textPrimary)
+
+                    Text("从左侧边栏选择任意连接或书签，支持多标签页并行浏览、跨连接复制粘贴与隧道高速传输。")
+                        .font(theme.font(.body))
+                        .foregroundStyle(theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: theme.scaled(460))
+                }
+
+                HStack(spacing: 10) {
                     Button {
-                        workspaceManager.openConnectionInNewTab(first)
+                        uiState.newConnectionInitialFolderId = nil
+                        uiState.isPresentingNewConnection = true
                     } label: {
-                        Label("打开「\(first.name)」", systemImage: "arrow.right.circle")
+                        Label("新建连接", systemImage: "plus")
                     }
-                    .buttonStyle(ToolbarButtonStyle())
+                    .buttonStyle(ToolbarButtonStyle(prominent: true))
+
+                    if let first = connectionStore.connections.first {
+                        Button {
+                            workspaceManager.openConnectionInNewTab(first)
+                        } label: {
+                            Label("打开「\(first.name)」", systemImage: "arrow.right.circle")
+                        }
+                        .buttonStyle(ToolbarButtonStyle())
+                    }
+                }
+
+                if connectionStore.connections.count > 1 {
+                    HStack(spacing: 8) {
+                        ForEach(connectionStore.connections.prefix(3)) { profile in
+                            Button {
+                                workspaceManager.openConnectionInNewTab(profile)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(theme.downlinkPrimary)
+                                        .frame(width: 5, height: 5)
+                                    Text(profile.name)
+                                        .font(theme.font(.caption, weight: .semibold))
+                                        .foregroundStyle(theme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(profile.displayEndpointHost)
+                                        .font(theme.font(.monoSmall))
+                                        .foregroundStyle(theme.textMuted)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(theme.cardBg.opacity(0.86), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(theme.controlBorder, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
                 }
             }
+            .padding(24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.surfaceBg)
     }
 }

@@ -65,9 +65,11 @@ struct BrowserContentView: View {
         .background(theme.surfaceBg)
         .overlay {
             if isDropTargeted {
-                dropOverlay
+                WarpDropPortalOverlay(bucket: session.currentBucket, prefix: session.activeTargetPrefix)
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
             }
         }
+        .animation(AppMotion.snappy, value: isDropTargeted)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers: providers)
         }
@@ -117,18 +119,22 @@ struct BrowserContentView: View {
         }
         .overlay(alignment: .bottom) {
             if let toastMessage {
-                Text(toastMessage)
-                    .font(theme.font(.subhead, weight: .medium))
-                    .foregroundStyle(theme.textPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(theme.cardBg, in: Capsule())
-                    .overlay(Capsule().stroke(theme.controlBorder, lineWidth: 1))
-                    .shadow(color: theme.cardShadow, radius: 8, y: 3)
-                    .padding(.bottom, 14)
-                    .transition(.opacity)
+                HStack(spacing: 8) {
+                    PulsingStatusBeacon(color: theme.downlinkPrimary, size: 6, isPulsing: true)
+                    Text(toastMessage)
+                        .font(theme.font(.subhead, weight: .medium))
+                        .foregroundStyle(theme.textPrimary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(theme.cardBg.opacity(0.95), in: Capsule())
+                .overlay(Capsule().stroke(theme.accentBorder, lineWidth: 1))
+                .shadow(color: theme.glowPrimary, radius: 10, y: 3)
+                .padding(.bottom, 14)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(AppMotion.snappy, value: toastMessage)
         .onChange(of: uiState.searchFocusTrigger) { _, _ in
             isSearchFocused = true
         }
@@ -405,6 +411,7 @@ struct BrowserContentView: View {
             RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous)
                 .stroke(isEditingPrefix ? theme.accentBorder : theme.controlBorder, lineWidth: 1)
         )
+        .shadow(color: isEditingPrefix ? theme.glowPrimary : .clear, radius: 5)
     }
 
     // MARK: - Action & Filter Bar
@@ -512,6 +519,7 @@ struct BrowserContentView: View {
                 RoundedRectangle(cornerRadius: ToolbarMetrics.cornerRadius, style: .continuous)
                     .stroke(isSearchFocused ? theme.accentBorder : theme.controlBorder, lineWidth: 1)
             )
+            .shadow(color: isSearchFocused ? theme.glowPrimary : .clear, radius: 5)
 
             ToolbarSegmentedModePicker(viewMode: $session.viewMode)
 
@@ -628,9 +636,9 @@ struct BrowserContentView: View {
                 ThemeHairline()
 
                 if session.isLoading && session.displayedItems.isEmpty {
-                    VStack(spacing: 10) {
-                        ProgressView()
-                        Text("正在加载对象列表...")
+                    VStack(spacing: 12) {
+                        OrbitalScannerLoader(size: theme.scaled(42))
+                        Text("正在扫描对象空间...")
                             .font(theme.font(.subhead))
                             .foregroundStyle(theme.textSecondary)
                     }
@@ -778,6 +786,9 @@ struct BrowserContentView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, theme.scaled(6))
             .background(theme.toolbarBg)
+        }
+        .overlay(alignment: .top) {
+            LaserScanLoadingBar(isActive: session.isLoading)
         }
     }
 
@@ -967,23 +978,6 @@ struct BrowserContentView: View {
     }
 
     // MARK: - Drag & Drop & Conflict-Aware Upload
-
-    private var dropOverlay: some View {
-        RoundedRectangle(cornerRadius: 10)
-            .strokeBorder(theme.accent, style: StrokeStyle(lineWidth: 2.5, dash: [8, 4]))
-            .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
-            .overlay {
-                VStack(spacing: 8) {
-                    Image(systemName: "arrow.up.doc.fill")
-                        .font(.system(size: theme.scaled(36)))
-                        .foregroundStyle(theme.accent)
-                    Text("松开鼠标立即上传到 \(session.currentBucket)/\(session.activeTargetPrefix)")
-                        .font(theme.font(.heading))
-                        .foregroundStyle(theme.textPrimary)
-                }
-            }
-            .padding(8)
-    }
 
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
         guard !session.currentBucket.isEmpty else { return false }
@@ -1468,6 +1462,7 @@ private struct ObjectRowView: View {
                                 .font(theme.font(.micro, weight: .semibold))
                                 .foregroundStyle(theme.textSecondary)
                                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                                .animation(AppMotion.snappy, value: isExpanded)
                         }
                     }
                     .frame(width: theme.scaled(16), height: theme.scaled(22))

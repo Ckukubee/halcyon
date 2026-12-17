@@ -34,12 +34,15 @@ struct ObjectInspectorView: View {
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
                 if session.isLoadingInspector {
-                    ProgressView().controlSize(.small)
+                    OrbitalScannerLoader(size: theme.scaled(16))
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, theme.scaled(10))
             .background(theme.toolbarBg)
+            .overlay(alignment: .bottom) {
+                LaserScanLoadingBar(isActive: session.isLoadingInspector)
+            }
 
             ThemeHairline()
 
@@ -98,6 +101,11 @@ struct ObjectInspectorView: View {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(theme.accentSoft)
                         .frame(width: theme.scaled(42), height: theme.scaled(42))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .stroke(theme.accentBorder.opacity(0.65), lineWidth: 1)
+                        )
+                        .shadow(color: theme.glowPrimary.opacity(0.5), radius: 5)
                     Image(systemName: item.isFolder ? "folder.fill" : (item.isImagePreviewable ? "photo" : "doc.fill"))
                         .font(.system(size: theme.scaled(19)))
                         .foregroundStyle(item.isFolder ? theme.folderIcon : theme.accent)
@@ -342,6 +350,15 @@ struct ObjectInspectorView: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 7)
                             .stroke(theme.accentBorder, lineWidth: 1)
+                    )
+                }
+
+                if isCalculating {
+                    WarpTunnelProgressBar(
+                        mode: .scanning,
+                        state: .active(progress: 1.0, bytesPerSecond: 0),
+                        height: theme.scaled(10),
+                        showPercentOverlay: false
                     )
                 }
 
@@ -788,6 +805,14 @@ struct ObjectInspectorView: View {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .stroke(theme.hairline, lineWidth: 1)
             )
-            .shadow(color: theme.cardShadow, radius: 2, y: 1)
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(
+                        LinearGradient(colors: [theme.glassTopHighlight, .clear], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1
+                    )
+                    .padding(0.5)
+            )
+            .shadow(color: theme.cardShadow, radius: 3, y: 1)
     }
 }

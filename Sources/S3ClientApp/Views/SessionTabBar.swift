@@ -304,12 +304,12 @@ private struct SessionTabItemView: View {
     var body: some View {
         HStack(spacing: 6) {
             if session.isLoading {
-                ProgressView()
-                    .controlSize(.mini)
-                    .scaleEffect(0.75)
+                OrbitalScannerLoader(size: theme.scaled(11))
+            } else if isSelected {
+                PulsingStatusBeacon(color: theme.accent, size: 6, isPulsing: true)
             } else {
                 Circle()
-                    .fill(isSelected ? theme.accent : theme.textMuted.opacity(0.55))
+                    .fill(theme.textMuted.opacity(0.55))
                     .frame(width: 6, height: 6)
             }
 
@@ -351,11 +351,30 @@ private struct SessionTabItemView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(isSelected ? theme.controlBorder : Color.clear, lineWidth: 1)
+                .stroke(isSelected ? theme.controlBorder : (isHovered ? theme.hairline : Color.clear), lineWidth: 1)
         )
+        .overlay(alignment: .bottom) {
+            if isSelected {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [theme.uplinkPrimary, theme.downlinkPrimary],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(height: 2)
+                    .padding(.horizontal, 10)
+                    .shadow(color: theme.glowCyan, radius: 3)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { onSelect() }
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            withAnimation(AppMotion.hover) {
+                isHovered = hovering
+            }
+        }
         .help(shortcutHint.map { "\(session.tabTitle) (\($0))" } ?? session.tabTitle)
     }
 }
